@@ -1,0 +1,12 @@
+# Secret: semua .env.* kecuali contoh
+.env
+.env.*
+!.env.example
+
+# Hasil test
+reports/*
+!reports/.gitkeep
+
+# Lain-lain
+node_modules/
+.DS_Store
