@@ -1,0 +1,152 @@
+# .gitlab-ci.yml
+#
+# REQUIRES a SELF-HOSTED runner already connected to the Pritunl profile whose egress IP is
+# whitelisted for the mini-app staging API. A GitLab SHARED runner CANNOT be used: its IP is
+# not predictable and is not the whitelisted one. See README.md "CI/CD" for the full
+# rationale (docs/project-brief.md §6, Network Architecture).
+#
+# Pritunl connectivity is NOT managed by this pipeline — it is a precondition of the runner
+# machine itself (administered separately). The `validate:egress-ip` job only CHECKS it.
+#
+# TODO (fill in before first use):
+#   - $RUNNER_TAG below: the tag of the self-hosted runner connected to Pritunl.
+#   - Project Settings > CI/CD > Variables (protected): BASE_URL, MERCHANT_CODE,
+#     WHITELISTED_EGRESS_IP, SAMPLE_PRODUCT_CODE (optional), INQUIRY_PAYLOAD_JSON,
+#     CHECKOUT_PAYLOAD_JSON — see .env.example for what each one means.
+#   - CLIENT_AUTH_TOKEN and CHECKOUT_CONFIRM are deliberately NOT stored variables: the JWT
+#     expires in 300s, so it must be pasted fresh into the "Run pipeline" form every time
+#     (see the `variables:` block below, which makes both prompt there).
+
+variables:
+  RUNNER_TAG: "self-hosted-pritunl" # TODO: ganti dengan tag runner yang sudah connect Pritunl
+  CLIENT_AUTH_TOKEN:
+    description: "Bearer JWT dari simulator merchant — mint SEKARANG sebelum klik Run, berlaku 300 detik"
+  CHECKOUT_CONFIRM:
+    description: "Isi 'yes' HANYA jika sudah kabari tim PG dan memang mau checkout job jalan (menulis data nyata)"
+    value: "no"
+
+stages:
+  - validate
+  - smoke
+  - performance
+
+.runner_tags: &runner_tags
+  tags:
+    - self-hosted-pritunl # TODO: harus sama persis dengan tag runner (lihat variables.RUNNER_TAG di atas)
+
+# Gate wajib: pastikan egress IP job ini benar-benar yang di-whitelist, SEBELUM k6 memanggil
+# API apa pun. Kalau WHITELISTED_EGRESS_IP belum diisi di project variables, script ini
+# hanya mencetak peringatan dan lulus (lihat scripts/check-egress-ip.sh) — isi variable itu
+# begitu IP-nya dikonfirmasi tim Backend/Network.
+validate:egress-ip:
+  stage: validate
+  <<: *runner_tags
+  script:
+    - scripts/check-egress-ip.sh --ci
+
+# Aman untuk jalan otomatis di setiap pipeline: read-only, tanpa auth, tanpa CLIENT_AUTH_TOKEN.
+smoke:ops:
+  stage: smoke
+  <<: *runner_tags
+  needs: ["validate:egress-ip"]
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/ops/ops-smoke.test.js
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/*.json
+
+# Manual: butuh CLIENT_AUTH_TOKEN yang baru di-mint (berlaku 300 detik), jadi tidak boleh
+# otomatis — siapa yang klik Run harus mengisi token segar di form "Run pipeline".
+smoke:client-read:
+  stage: smoke
+  <<: *runner_tags
+  needs: ["validate:egress-ip"]
+  rules:
+    - when: manual
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/read-smoke.test.js
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/*.json
+
+# --- Performance: products & transactions (read-only, aman untuk load test per spec) ---
+# Selalu manual: stress/spike/breakpoint tidak boleh jalan otomatis tiap commit
+# (docs/project-brief.md §9). Perlu CLIENT_AUTH_TOKEN segar juga.
+
+.performance_job: &performance_job
+  stage: performance
+  <<: *runner_tags
+  needs: ["validate:egress-ip"]
+  rules:
+    - when: manual
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - reports/*.json
+
+performance:products-stress:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/products-stress.test.js
+
+performance:products-spike:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/products-spike.test.js
+
+performance:products-breakpoint:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/products-breakpoint.test.js
+
+performance:transactions-stress:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/transactions-stress.test.js
+
+performance:transactions-spike:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/transactions-spike.test.js
+
+performance:transactions-breakpoint:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/transactions-breakpoint.test.js
+
+# --- Performance: inquiry (read-only, "beban sedang") --- needs INQUIRY_PAYLOAD_JSON too.
+
+performance:inquiry-stress:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/inquiry-stress.test.js
+
+performance:inquiry-spike:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/inquiry-spike.test.js
+
+performance:inquiry-breakpoint:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/inquiry-breakpoint.test.js
+
+# --- Checkout: WRITES REAL DATA. Small volume only — deliberately no stress/spike/breakpoint
+# job for it (same reason as tests/client/: see README.md "Checkout"). Needs
+# CHECKOUT_PAYLOAD_JSON (project variable) AND CHECKOUT_CONFIRM=yes (typed in the Run form,
+# confirming the PG team was told) AND a fresh CLIENT_AUTH_TOKEN.
+
+checkout:smoke:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/checkout-smoke.test.js
+
+checkout:duplicate:
+  <<: *performance_job
+  script:
+    - scripts/run-k6.sh ci:pipeline tests/client/checkout-duplicate.test.js
