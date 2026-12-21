@@ -1,6 +1,7 @@
 // services/_legacy/transaction-capacity.service.js
 // LEGACY: POST /api/v2/transaction/request (deployed at /order, see config/_legacy/endpoints.js).
-// No auth header — access control is IP whitelist only (connect Pritunl before running).
+// Needs the API key header (API_KEY_HEADER/API_KEY, added by lib/http-client.js) AND the
+// IP whitelist (connect Pritunl before running).
 //
 // PURE CAPACITY measurement: all 3 request variants below are designed to SUCCEED
 // (code 200, data.status PENDING/SUCCESS). This is NOT a negative/business-rule suite —

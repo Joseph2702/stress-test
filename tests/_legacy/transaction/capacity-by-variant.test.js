@@ -1,6 +1,7 @@
 // tests/_legacy/transaction/capacity-by-variant.test.js
 // LEGACY (PPOB v2) — POST /api/v2/transaction/request, deployed at /order in staging.
-// No auth header: access is via IP whitelist only. Connect Pritunl manually before running.
+// Needs the API key header (API_KEY_HEADER/API_KEY) and the IP whitelist. Connect Pritunl
+// manually before running.
 //
 // PURE CAPACITY test: measures sustained throughput while every request is designed to
 // SUCCEED (code 200, data.status PENDING/SUCCESS). This is NOT a negative/business-rule

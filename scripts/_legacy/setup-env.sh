@@ -81,4 +81,4 @@ if grep -qE '^[A-Z_]+=.*ISI_MANUAL' "${ENV_FILE}"; then
   exit 1
 fi
 echo "All set. Next (creates 3 staging transactions):"
-echo "  DEBUG=1 scripts/run-k6.sh $1 tests/transaction/request-smoke.test.js"
+echo "  STRESS_CONFIRM=yes DEBUG=1 scripts/run-k6.sh $1 tests/_legacy/transaction/request-smoke.test.js"

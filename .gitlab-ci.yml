@@ -13,6 +13,9 @@
 #   - Project Settings > CI/CD > Variables (protected): BASE_URL, MERCHANT_CODE,
 #     WHITELISTED_EGRESS_IP, SAMPLE_PRODUCT_CODE (optional), INQUIRY_PAYLOAD_JSON,
 #     CHECKOUT_PAYLOAD_JSON — see .env.example for what each one means.
+#   - The load profile variables for the performance jobs: STRESS_PRE_ALLOCATED_VUS,
+#     STRESS_MAX_VUS, STRESS_*, SPIKE_*, BREAKPOINT_*, IDEMPOTENCY_* (no defaults on purpose).
+#     Keep every run under 300s, the lifetime of CLIENT_AUTH_TOKEN.
 #   - CLIENT_AUTH_TOKEN and CHECKOUT_CONFIRM are deliberately NOT stored variables: the JWT
 #     expires in 300s, so it must be pasted fresh into the "Run pipeline" form every time
 #     (see the `variables:` block below, which makes both prompt there).
@@ -32,7 +35,7 @@ stages:
 
 .runner_tags: &runner_tags
   tags:
-    - self-hosted-pritunl # TODO: harus sama persis dengan tag runner (lihat variables.RUNNER_TAG di atas)
+    - $RUNNER_TAG # diambil dari variables.RUNNER_TAG di atas — ganti nilainya di sana saja
 
 # Gate wajib: pastikan egress IP job ini benar-benar yang di-whitelist, SEBELUM k6 memanggil
 # API apa pun. Kalau WHITELISTED_EGRESS_IP belum diisi di project variables, script ini
